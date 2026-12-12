@@ -26,7 +26,7 @@
 
 <fieldset>
   <legend>1. Qué quieres</legend>
-  <label><input type="radio" name="level" value="total" checked> TOTAL: la app muestra la pantalla de mantenimiento</label>
+  <label><input type="radio" name="level" value="total"> TOTAL: la app muestra la pantalla de mantenimiento</label>
   <label><input type="radio" name="level" value="read_only"> SOLO LECTURA: se puede consultar, no guardar</label>
   <label><input type="radio" name="level" value="off"> OFF: terminar el mantenimiento</label>
   <label id="hoursRow">Caduca en (horas, máx. 168 = 7 días)
@@ -40,6 +40,7 @@
 </fieldset>
 
 <p id="error" class="err" role="alert" aria-live="assertive"></p>
+<p id="warn" class="err" role="alert" aria-live="polite"></p>
 <pre id="out"></pre>
 <button id="copy" type="button">2. Copiar JSON</button>
 <a class="btn" id="open" href="https://github.com/xaavieete7/jable-status/edit/main/status.json" target="_blank" rel="noopener">3. Abrir GitHub (status.json)</a>
@@ -52,12 +53,14 @@ Comprobar: <code>https://xaavieete7.github.io/jable-status/status.json?m=<span i
   var $ = function (id) { return document.getElementById(id); };
   var VERSION_RE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 
-  function level() { return document.querySelector('input[name=level]:checked').value; }
+  // '' until the person picks an option (no default: an accidental copy must not switch anything on).
+  function level() { var c = document.querySelector('input[name=level]:checked'); return c ? c.value : ''; }
   function iso(ms) { return new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z'); }
 
   // Returns { json, error }. Mirrors the app's rules: until required unless off, in the future, at most 7 days.
   function build(now) {
     var lv = level();
+    if (!lv) return { error: 'Elige primero qué quieres (TOTAL, SOLO LECTURA u OFF).' };
     var doc = { v: 1, level: lv, until: null, eta: null, platforms: null, max_version: null };
     if (lv === 'off') return { json: JSON.stringify(doc) };
     var hours = Number($('hours').value);
@@ -79,10 +82,14 @@ Comprobar: <code>https://xaavieete7.github.io/jable-status/status.json?m=<span i
   }
 
   function render() {
-    var off = level() === 'off';
+    var off = level() === 'off' || level() === '';
     ['hoursRow', 'etaRow', 'platRow', 'verRow'].forEach(function (id) { $(id).style.display = off ? 'none' : ''; });
     var r = build(Date.now());
     $('error').textContent = r.error || '';
+    // A TOTAL block for every version also blocks the build Apple/Google may be reviewing: warn loudly.
+    $('warn').textContent = (level() === 'total' && !$('maxVersion').value.trim())
+      ? 'Ojo: TOTAL para TODAS las versiones también bloquea la versión que Apple o Google estén revisando y puede hacer que la rechacen. Si hay una versión en revisión, rellena «Solo versiones hasta» con una versión anterior a la que está en revisión.'
+      : '';
     $('out').textContent = r.json || '';
     $('copy').disabled = !r.json;
     $('copy').textContent = '2. Copiar JSON';
