@@ -12,8 +12,8 @@ Files: `status.json` (what the app reads), `index.html` (the generator page), `.
 4. Check with a fresh stamp (the CDN caches 10 minutes unless the query changes): `curl -s "https://xaavieete7.github.io/jable-status/status.json?m=$(date +%s)"` returns the OFF block. (Pages runs on GitHub Actions: if billing is blocked, check that the first publish works.)
 
 ## Emergency card (about 1 minute, from the phone)
-1. Open `https://xaavieete7.github.io/jable-status/` in the browser.
-2. Pick TOTAL or SOLO LECTURA, set "Caduca en" (hours; the page works out the UTC time) and, if you know it, "Vuelve en". Tap **Copiar JSON**.
+1. Open `https://xaavieete7.github.io/jable-status/` in the browser. The banner at the top shows what the app sees right now (reads `status.json` with the app's rules, every 30 s while the page is open, or tap **Actualizar**; times in Canary time).
+2. Pick TOTAL or SOLO LECTURA, set "Caduca en" (hours; the page works out the UTC time) and, if you know it, "Vuelve en". Tap **Copiar JSON**. TOTAL without "Solo versiones hasta" needs the «Entiendo» box ticked first (it would also block a build in store review).
 3. Tap **Abrir GitHub**: it opens the editor of `status.json`. Select all, paste.
 4. **Commit changes** > "Commit directly to the main branch". Pages publishes in about 1 minute. The app checks the file at start, when it returns to the foreground (at most once a minute) and every 60 s while a level is on, so apps see it within about 1 minute more.
 
