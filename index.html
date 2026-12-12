@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jable · estado</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 34rem; margin: 0 auto; padding: 1rem; line-height: 1.4; }
+  h1 { font-size: 1.3rem; }
+  fieldset { border: 1px solid #8884; border-radius: .6rem; margin: 0 0 1rem; padding: .7rem; }
+  label { display: block; margin: .4rem 0; }
+  input[type=number], input[type=text], select { font: inherit; padding: .4rem; width: 100%; box-sizing: border-box; }
+  button, a.btn { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; padding: .8rem; font: inherit; font-weight: 600;
+    text-align: center; border: 0; border-radius: .6rem; background: #0a7ea4; color: #fff; text-decoration: none; }
+  pre { background: #8882; padding: .7rem; border-radius: .6rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  .err { color: #c0392b; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: not-allowed; background: #777; }
+  .muted { opacity: .7; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>Jable · mantenimiento de emergencia</h1>
+<p class="muted">Genera el contenido de <code>status.json</code>. Pasos: 1) elige, 2) copia, 3) abre GitHub y pega, 4) Commit a <code>main</code>.</p>
+
+<fieldset>
+  <legend>1. Qué quieres</legend>
+  <label><input type="radio" name="level" value="total" checked> TOTAL: la app muestra la pantalla de mantenimiento</label>
+  <label><input type="radio" name="level" value="read_only"> SOLO LECTURA: se puede consultar, no guardar</label>
+  <label><input type="radio" name="level" value="off"> OFF: terminar el mantenimiento</label>
+  <label id="hoursRow">Caduca en (horas, máx. 168 = 7 días)
+    <input id="hours" type="number" min="1" max="168" step="1" value="4" inputmode="numeric"></label>
+  <label id="etaRow">Vuelve en (horas, opcional, sale «Volvemos hacia las…»)
+    <input id="etaHours" type="number" min="0" max="168" step="0.5" placeholder="vacío = sin hora" inputmode="decimal"></label>
+  <label id="platRow">Plataforma
+    <select id="platforms"><option value="">Todas</option><option value="ios">Solo iOS</option><option value="android">Solo Android</option></select></label>
+  <label id="verRow">Solo versiones hasta (X.Y.Z, opcional)
+    <input id="maxVersion" type="text" placeholder="vacío = todas" inputmode="decimal" autocapitalize="off"></label>
+</fieldset>
+
+<p id="error" class="err" role="alert" aria-live="assertive"></p>
+<pre id="out"></pre>
+<button id="copy" type="button">2. Copiar JSON</button>
+<a class="btn" id="open" href="https://github.com/xaavieete7/jable-status/edit/main/status.json" target="_blank" rel="noopener">3. Abrir GitHub (status.json)</a>
+<p class="muted">En GitHub: borra todo, pega, «Commit changes…» y «Commit directly to the main branch». Pages publica en ~1 min y las apps lo ven en ≤1 min más.
+Comprobar: <code>https://xaavieete7.github.io/jable-status/status.json?m=<span id="stamp"></span></code></p>
+
+<script>
+(function () {
+  var MAX_HOURS = 168;
+  var $ = function (id) { return document.getElementById(id); };
+  var VERSION_RE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
+
+  function level() { return document.querySelector('input[name=level]:checked').value; }
+  function iso(ms) { return new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z'); }
+
+  // Returns { json, error }. Mirrors the app's rules: until required unless off, in the future, at most 7 days.
+  function build(now) {
+    var lv = level();
+    var doc = { v: 1, level: lv, until: null, eta: null, platforms: null, max_version: null };
+    if (lv === 'off') return { json: JSON.stringify(doc) };
+    var hours = Number($('hours').value);
+    if (!isFinite(hours) || hours <= 0 || hours > MAX_HOURS) return { error: 'Caduca en: entre 1 y 168 horas.' };
+    doc.until = iso(now + hours * 3600000);
+    var etaRaw = $('etaHours').value.trim();
+    if (etaRaw !== '') {
+      var eta = Number(etaRaw);
+      if (!isFinite(eta) || eta <= 0 || eta > hours) return { error: 'Vuelve en: más de 0 y no más que «Caduca en».' };
+      doc.eta = iso(now + eta * 3600000);
+    }
+    if ($('platforms').value) doc.platforms = [$('platforms').value];
+    var ver = $('maxVersion').value.trim();
+    if (ver) {
+      if (!VERSION_RE.test(ver)) return { error: 'Versión: formato X.Y.Z (por ejemplo 1.2.1).' };
+      doc.max_version = ver;
+    }
+    return { json: JSON.stringify(doc) };
+  }
+
+  function render() {
+    var off = level() === 'off';
+    ['hoursRow', 'etaRow', 'platRow', 'verRow'].forEach(function (id) { $(id).style.display = off ? 'none' : ''; });
+    var r = build(Date.now());
+    $('error').textContent = r.error || '';
+    $('out').textContent = r.json || '';
+    $('copy').disabled = !r.json;
+    $('copy').textContent = '2. Copiar JSON';
+  }
+
+  function copy() {
+    // The time is taken at the moment of copying, so the file never carries a stale "until".
+    var r = build(Date.now());
+    if (!r.json) return;
+    $('out').textContent = r.json;
+    var done = function () { $('copy').textContent = 'Copiado. Ahora abre GitHub'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(r.json + '\n').then(done, function () { window.getSelection().selectAllChildren($('out')); });
+    } else {
+      window.getSelection().selectAllChildren($('out'));
+    }
+  }
+
+  document.addEventListener('input', render);
+  document.addEventListener('change', render);
+  $('copy').addEventListener('click', copy);
+  render();
+  $('stamp').textContent = Math.floor(Date.now() / 60000);
+  setInterval(function () { if (document.visibilityState === 'visible') render(); }, 30000);
+})();
+</script>
+</body>
+</html>
